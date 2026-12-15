@@ -1,0 +1,92 @@
+---
+- name: Установка Hadoop 3.5.0
+  hosts: nodes
+
+  vars_files:
+    - vars.yaml
+
+  vars:
+    hadoop_version: "3.5.0"
+    hadoop_file: "hadoop-{{ hadoop_version }}.tar.gz"
+    hadoop_base: "https://archive.apache.org/dist/hadoop/common/hadoop-{{ hadoop_version }}"
+
+  tasks:
+    - name: Проверяем Java
+      ansible.builtin.command:
+        cmd: "{{ java_home }}/bin/java -version"
+      register: java_check
+      changed_when: false
+      failed_when: "'version \"17.' not in java_check.stderr"
+
+    - name: Проверяем есть ли Hadoop
+      ansible.builtin.command:
+        cmd: "{{ hadoop_home }}/bin/hadoop version"
+      environment:
+        JAVA_HOME: "{{ java_home }}"
+      register: hadoop_check
+      changed_when: false
+      failed_when: false
+
+    - name: Необходимость установки?
+      ansible.builtin.set_fact:
+        hadoop_needs_install: >-
+          {{ hadoop_check.rc != 0 or
+             ('Hadoop ' ~ hadoop_version) not in hadoop_check.stdout }}
+
+    - name: Создаем HADOOP_HOME
+      ansible.builtin.file:
+        path: "{{ hadoop_home }}"
+        state: directory
+        mode: "0755"
+      when: hadoop_needs_install
+
+    - name: Выкачиваем архив Hadoop
+      ansible.builtin.get_url:
+        url: "{{ hadoop_base }}/{{ hadoop_file }}"
+        dest: "{{ downloads }}/{{ hadoop_file }}"
+        checksum: "sha512:{{ hadoop_base }}/{{ hadoop_file }}.sha512"
+        mode: "0644"
+      when: hadoop_needs_install
+
+    - name: Распаковка архива
+      ansible.builtin.unarchive:
+        src: "{{ downloads }}/{{ hadoop_file }}"
+        dest: "{{ hadoop_home }}"
+        remote_src: true
+        extra_opts:
+          - --strip-components=1
+      when: hadoop_needs_install
+
+    - name: Фиксим JAVA_HOME в настройке Hardoop
+      ansible.builtin.lineinfile:
+        path: "{{ hadoop_home }}/etc/hadoop/hadoop-env.sh"
+        regexp: '^#?\s*export JAVA_HOME='
+        line: "export JAVA_HOME={{ java_home }}"
+
+    - name: Фиксим SSH в настройке Hardoop
+      ansible.builtin.lineinfile:
+        path: "{{ hadoop_home }}/etc/hadoop/hadoop-env.sh"
+        regexp: '^export HADOOP_SSH_OPTS='
+        line: 'export HADOOP_SSH_OPTS="-i {{ ansible_env.HOME }}/.ssh/team28c_internal -o BatchMode=yes -o StrictHostKeyChecking=no -o ConnectTimeout=10"'
+
+    - name: Обновляем наше окужение HADOOP_HOME и PATH
+      ansible.builtin.blockinfile:
+        path: "{{ student_home }}/vars.env"
+        marker: "# {mark} ANSIBLE HADOOP"
+        create: true
+        mode: "0644"
+        block: |
+          HADOOP_HOME={{ hadoop_home }}
+          PATH="$HADOOP_HOME/bin:$HADOOP_HOME/sbin:$PATH"
+
+    - name: Проверяем Hadoop
+      ansible.builtin.command:
+        cmd: "{{ hadoop_home }}/bin/hadoop version"
+      environment:
+        JAVA_HOME: "{{ java_home }}"
+      register: hadoop_version
+      changed_when: false
+
+    - name: Выведем версию
+      ansible.builtin.debug:
+        msg: "{{ hadoop_version.stdout_lines[0] }}"

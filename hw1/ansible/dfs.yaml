@@ -1,0 +1,31 @@
+---
+- name: Запуск/чек/остановка кластера
+  hosts: primary
+
+  vars_files:
+    - vars.yaml
+
+  vars:
+    cmd: status        # start | stop | status
+
+  tasks:
+    - name: Проверка комманды
+      ansible.builtin.assert:
+        that: cmd in ['start', 'stop', 'status']
+      changed_when: false
+
+    - name: Запуск HDFS
+      ansible.builtin.command: "{{ hadoop_home }}/sbin/start-dfs.sh"
+      when: cmd == 'start'
+      changed_when: false
+
+    - name: Остановка HDFS
+      ansible.builtin.command: "{{ hadoop_home }}/sbin/stop-dfs.sh"
+      when: cmd =='stop'
+      changed_when: false
+
+    - name: Cтатус HDFS
+      #ansible.builtin.command: "{{ java_home }}/bin/jps"
+      ansible.builtin.command: "{{ java_home }}/bin/jps"
+      when: cmd == 'status'
+      changed_when: false

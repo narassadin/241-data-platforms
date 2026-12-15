@@ -1,0 +1,12 @@
+---
+- name: Копируем ключ
+  ansible.builtin.import_playbook: fetch-private-key.yaml
+
+- name: Инсталлируем Java
+  ansible.builtin.import_playbook: java-install.yaml
+
+- name: Инсталлируем Hadoop
+  ansible.builtin.import_playbook: hadoop-install.yaml
+
+- name: Конфигурируем Hadoop
+  ansible.builtin.import_playbook: hadoop-configure.yaml

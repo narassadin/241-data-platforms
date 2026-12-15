@@ -1,0 +1,85 @@
+---
+- name: Создаем конфигурацию кластера для Hadoop 3.5.0
+  hosts: hadoop
+
+  vars_files:
+    - vars.yaml
+
+  vars:
+    configs_dir: "{{ hadoop_home }}/etc/hadoop"
+
+    primary_host: "{{ hostvars['primary'].ansible_host }}"
+    secondary_host: "{{ hostvars['secondary'].ansible_host }}"
+
+    name_dir: "{{ storage_path }}/namenode"
+    secondary_dir: "{{ storage_path }}/secondarynode"
+    data_dir: "{{ storage_path }}/datanode"
+
+    configs:
+      core-site.xml:
+        fs.defaultFS: "hdfs://{{ primary_host }}:{{ nn_rpc_port }}"
+
+      hdfs-site.xml:
+        dfs.replication: "3"
+
+        dfs.namenode.name.dir: "file://{{ name_dir }}"
+        dfs.namenode.checkpoint.dir: "file://{{ secondary_dir }}"
+        dfs.namenode.http-address: "{{ primary_host }}:{{ nn_web_port }}"
+        dfs.namenode.rpc-address: "{{ primary_host }}:{{ nn_rpc_port }}"
+        dfs.namenode.secondary.http-address: "{{ secondary_host }}:{{ nn2_http_port }}"
+
+        dfs.datanode.data.dir: "file://{{ data_dir }}"
+        dfs.datanode.address: "0.0.0.0:{{ dn_xfer_port }}"
+        dfs.datanode.http.address: "0.0.0.0:{{ dn_http_port }}"
+        dfs.datanode.ipc.address: "0.0.0.0:{{ dn_ipc_port }}"
+
+  tasks:
+    - name: Пишем переменные в конфиги
+      ansible.builtin.copy:
+        dest: "{{ configs_dir }}/{{ item.key }}"
+        mode: "0644"
+        content: |
+          <?xml version="1.0" encoding="UTF-8"?>
+          <configuration>
+          {% for name, value in item.value.items() %}
+            <property>
+              <name>{{ name }}</name>
+              <value>{{ value }}</value>
+            </property>
+          {% endfor %}
+          </configuration>
+      loop: "{{ configs | dict2items }}"
+      loop_control:
+        label: "{{ item.key }}"
+
+    - name: Заполняем файл с воркерами
+      ansible.builtin.copy:
+        dest: "{{ hadoop_home }}/etc/hadoop/workers"
+        content: "{{ groups['datanodes'] | map('extract', hostvars, 'ansible_host') | join('\n') }}\n"
+        mode: "0644"
+
+    - name: Переносим pid
+      ansible.builtin.file:
+        path: "{{ data_dir }}/pids"
+        state: directory
+        mode: "0755"
+
+    - name: Пиды отдельно в HADOOP_PID_DIR
+      ansible.builtin.lineinfile:
+        path: "{{ hadoop_home }}/etc/hadoop/hadoop-env.sh"
+        regexp: '^export HADOOP_PID_DIR='
+        line: "export HADOOP_PID_DIR={{ data_dir }}/pids"
+
+- name: Форматируем основную NameNode
+  hosts: primary
+
+  vars_files:
+    - vars.yaml
+
+  tasks:
+    - name: Формат
+      ansible.builtin.command:
+        cmd: "{{ hadoop_home }}/bin/hdfs namenode -format -nonInteractive"
+        creates: "{{ storage_path }}/namenode/current/VERSION"
+      environment:
+        JAVA_HOME: "{{ java_home }}"

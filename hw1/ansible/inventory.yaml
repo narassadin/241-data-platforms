@@ -1,0 +1,54 @@
+all:
+  vars:
+
+    ansible_user: "team28c"
+    ansible_ssh_private_key_file: "~/.ssh/team28c_internal"
+    ansible_ssh_common_args : '-o ProxyCommand="ssh -i ~/.ssh/edu.hse.ru -W %h:%p -q team28c@2.59.83.133" -o StrictHostKeyChecking=accept-new'
+    ansible_python_interpreter: "/usr/bin/python3"
+
+    # обходим проблему с /etc/hosts: для 127.0.1.1 localhost заменен на имя машины
+    team_28_en: 10.28.0.10
+    team_28_nn: 10.28.0.11
+    team_28_00: 10.28.0.12
+    team_28_01: 10.28.0.13
+  
+  children:  
+    
+    nodes:
+      hosts:
+
+        en:
+          ansible_host: "2.59.83.133"
+          ansible_ssh_private_key_file: "~/.ssh/edu.hse.ru"
+          ansible_ssh_common_args: ""
+
+        nn:
+          ansible_host: "{{ team_28_nn }}"
+
+        zero:
+          ansible_host: "{{ team_28_00 }}"
+
+        one:
+          ansible_host: "{{ team_28_01 }}"
+
+    hadoop:
+      children:
+
+        namenodes:
+          hosts:
+            primary:
+              ansible_host: "{{ team_28_nn }}"
+            secondary:
+              ansible_host: "{{ team_28_en }}"
+
+        datanodes:
+          hosts:
+            dn0:
+              ansible_host: "{{ team_28_00 }}"
+            dn1:
+              ansible_host: "{{ team_28_01 }}"
+            dn2:
+              ansible_host: "{{ team_28_nn }}"
+      
+  
+          
