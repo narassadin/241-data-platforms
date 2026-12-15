@@ -39,7 +39,7 @@ all:
             primary:
               ansible_host: "{{ team_28_nn }}"
             secondary:
-              ansible_host: "{{ team_28_en }}"
+              ansible_host: "{{ team_28_nn }}"
 
         datanodes:
           hosts:
