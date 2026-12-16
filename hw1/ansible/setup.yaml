@@ -1,6 +1,6 @@
 ---
 - name: Копируем ключ
-  ansible.builtin.import_playbook: fetch-private-key.yaml
+  ansible.builtin.import_playbook: keys-install.yaml
 
 - name: Инсталлируем Java
   ansible.builtin.import_playbook: java-install.yaml
