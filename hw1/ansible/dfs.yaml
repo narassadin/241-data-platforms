@@ -25,7 +25,6 @@
       changed_when: false
 
     - name: Cтатус HDFS
-      #ansible.builtin.command: "{{ java_home }}/bin/jps"
       ansible.builtin.command: "{{ java_home }}/bin/jps"
       when: cmd == 'status'
       changed_when: false

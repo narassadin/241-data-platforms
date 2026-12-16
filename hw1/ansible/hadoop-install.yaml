@@ -6,7 +6,8 @@
     - vars.yaml
 
   vars:
-    hadoop_version: "3.5.0"
+    #hadoop_version: "3.5.0"
+    hadoop_version: "3.4.3"
     hadoop_file: "hadoop-{{ hadoop_version }}.tar.gz"
     hadoop_base: "https://archive.apache.org/dist/hadoop/common/hadoop-{{ hadoop_version }}"
 
