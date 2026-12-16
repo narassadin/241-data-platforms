@@ -1,5 +1,5 @@
 - name: Копируем ключ на ansible ноду
-  hosts: edge
+  hosts: en
   gather_facts: false
 
   tasks:
@@ -17,7 +17,7 @@
       delegate_to: localhost
 
 - name: Копируем ключ на primary ноду
-  hosts: primary
+  hosts: hadoop
   gather_facts: false
 
   tasks:

@@ -43,3 +43,10 @@ ansible-playbook setup.yaml
 Достуные значения  `start`,`stop` и `status`
 ```sh
 ansible-playbook dfs.yaml -e cmd=start
+```
+
+Для доступа к Web UI от NameNode используйте следующую команду для port forwarding, и
+тогда интерфейс можно будет открыть локально как http://localhost:10170
+```sh
+ssh team28c@2.59.83.133 -i ~/.ssh/edu.hse.ru -N -L 10170:10.28.0.11:10170
+```
