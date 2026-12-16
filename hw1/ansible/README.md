@@ -8,23 +8,20 @@ Hadoop ~~3.5.0~~ 3.4.3 (для совместимости с Hive 4.1.0)
 ```mermaid
 flowchart TB
     team(["Team 28c"]) --> www(("Internet"))
-    www --> EN
+    www -->  EN(["Entry Node<br/>public: 111.88.128.188<br/>private: 10.0.28.10 team_28_en"])
 
-    subgraph EN ["Entry Node<br/>public: 111.88.128.188<br/>private: 10.0.0.10 team_28_01"]
-    end
-
-    subgraph NN["10.0.0.11 team_28_nn"]
+    subgraph NN["10.0.28.11 team_28_nn"]
         direction TB
         nn1["primary<br/>Namenode"]
         snn["secondary<br/>SecNamenode"]
         dn0["dn2<br/>Datanode"]
     end
 
-    subgraph DN00["10.0.0.12 team_28_00"]
+    subgraph DN00["10.0.28.12 team_28_00"]
         dn1["dn0<br/>Datanode"]
     end
 
-    subgraph DN01["10.0.0.13 team_28_01"]
+    subgraph DN01["10.0.28.13 team_28_01"]
         dn2["dn1<br/>Datanode"]
     end
 
