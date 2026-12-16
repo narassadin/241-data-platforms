@@ -1,0 +1,22 @@
+- name: Останавливаем YARN daemons
+  hosts: primary
+
+  vars_files:
+    - vars.yaml
+
+  tasks:
+
+    - name: Останавливаем HistoryServer
+      ansible.builtin.command:
+        cmd: "{{ hadoop_home }}/bin/mapred --daemon stop historyserver"
+      environment:
+        JAVA_HOME: "{{ java_home }}"
+      changed_when: false
+
+    - name: Останавливаем Node и Resource Manager-ы
+      ansible.builtin.command:
+        cmd: "{{ hadoop_home }}/sbin/stop-yarn.sh"
+      environment:
+        JAVA_HOME: "{{ java_home }}"
+      register: start_yarn
+      changed_when: false

@@ -1,0 +1,22 @@
+- name: Запускаем YARN daemons
+  hosts: primary
+
+  vars_files:
+    - vars.yaml
+
+  tasks:
+
+    - name: Запускаем Node и Resource Manager-ы
+      ansible.builtin.command:
+        cmd: "setsid nohup {{ hadoop_home }}/sbin/start-yarn.sh > /dev/null 2>&1 &"
+      environment:
+        JAVA_HOME: "{{ java_home }}"
+      register: start_yarn
+      changed_when: false
+
+    - name: Запускаем History Server
+      ansible.builtin.command:
+        cmd: "setsid nohup {{ hadoop_home }}/bin/mapred --daemon start historyserver > /dev/null 2>&1 &"
+      environment:
+        JAVA_HOME: "{{ java_home }}"
+      changed_when: false

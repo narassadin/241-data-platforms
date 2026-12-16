@@ -18,6 +18,7 @@
     configs:
       core-site.xml:
         fs.defaultFS: "hdfs://{{ primary_host }}:{{ nn_rpc_port }}"
+        hadoop.tmp.dir: "{{ hadoop_home }}/tmp"
 
       hdfs-site.xml:
         dfs.replication: "3"
@@ -71,6 +72,12 @@
         path: "{{ hadoop_home }}/etc/hadoop/hadoop-env.sh"
         regexp: '^export HADOOP_PID_DIR='
         line: "export HADOOP_PID_DIR={{ data_dir }}/pids"
+
+    - name: Убедимся в наличии /tmp
+      ansible.builtin.file:
+        path: "{{ data_dir }}/tmp"
+        state: directory
+        mode: "0755"
 
 - name: Форматируем основную NameNode
   hosts: primary

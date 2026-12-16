@@ -1,0 +1,19 @@
+# Некоторые общие переменные используемые при развертывании
+#
+student_home: /home/team28c/narassadin/
+downloads: /home/team28c/narassadin/tmp/
+
+java_home: /home/team28c/narassadin/apps/java/
+hadoop_home: /home/team28c/narassadin/apps/hadoop/
+
+storage_path: /home/team28c/narassadin/hdfs/
+
+nn_rpc_port: 9300
+nn_web_port: 10170 
+
+dn_http_port: 10164
+dn_xfer_port: 10166
+dn_ipc_port: 10167
+
+nn2_http_port: 10168
+  

@@ -1,0 +1,46 @@
+- name: Configure YARN and MapReduce
+  hosts: hadoop
+
+  vars_files:
+    - vars.yaml
+
+  vars:
+    rm_host: "{{ hostvars['primary'].ansible_host }}"
+    configs_dir: "{{ hadoop_home }}/etc/hadoop"
+    configs:
+      mapred-site.xml:
+        mapreduce.framework.name: "yarn"
+        mapreduce.application.classpath: "{{ hadoop_home }}/share/hadoop/mapreduce/*:{{ hadoop_home }}/share/hadoop/mapreduce/lib/*"
+        # yarn.app.mapreduce.am.env: "HADOOP_MAPRED_HOME={{ hadoop_home }}"
+        # mapreduce.map.env: "HADOOP_MAPRED_HOME={{ hadoop_home }}"
+        # mapreduce.reduce.env: "HADOOP_MAPRED_HOME={{ hadoop_home }}"
+        mapreduce.jobhistory.webapp.address: 0.0.0.0:20288
+      yarn-site.xml:
+        yarn.nodemanager.aux-services: "mapreduce_shuffle"
+        yarn.nodemanager.env-whitelist: >-
+          JAVA_HOME,HADOOP_COMMON_HOME,HADOOP_HDFS_HOME,HADOOP_CONF_DIR,CLASSPATH_PREPEND_DISTCACHE,
+          HADOOP_YARN_HOME,HADOOP_HOME,PATH,LANG,TZ,HADOOP_MAPRED_HOME"
+        yarn.resourcemanager.address: "{{ rm_host }}:8432"
+        yarn.resourcemanager.bind-host: "0.0.0.0"
+        yarn.resourcemanager.resource-tracker.address: "{{ rm_host }}:8431"
+        yarn.resourcemanager.webapp.address: 0.0.0.0:8488
+
+  tasks:
+
+    - name: Пишем переменные в конфиги
+      ansible.builtin.copy:
+        dest: "{{ configs_dir }}/{{ item.key }}"
+        mode: "0644"
+        content: |
+          <?xml version="1.0" encoding="UTF-8"?>
+          <configuration>
+          {% for name, value in item.value.items() %}
+            <property>
+              <name>{{ name }}</name>
+              <value>{{ value }}</value>
+            </property>
+          {% endfor %}
+          </configuration>
+      loop: "{{ configs | dict2items }}"
+      loop_control:
+        label: "{{ item.key }}"
