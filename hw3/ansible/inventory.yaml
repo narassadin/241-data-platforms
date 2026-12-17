@@ -1,0 +1,69 @@
+all:
+  vars:
+    entry_ip: "2.59.83.133"
+    entry_port: "22"
+    entry_identity: "~/.ssh/edu.hse.ru"
+    # entry_ip: "127.0.0.1"
+    # entry_port: "2228"
+    # entry_identity: "~/.team28/id_ed25519"
+
+    ansible_user: "team28c"
+    ansible_ssh_private_key_file: "~/.ssh/team28c_internal"
+    ansible_ssh_common_args : '-vvvv -o ProxyCommand="ssh -W %h:%p -q -p {{ entry_port }} -i {{ entry_identity }} team28c@{{ entry_ip }}" -o StrictHostKeyChecking=no'
+    ansible_python_interpreter: "/usr/bin/python3"
+
+    # обходим проблему с /etc/hosts: для 127.0.1.1 localhost заменен на имя машины
+    team_28_en: 10.28.0.10
+    team_28_nn: 10.28.0.11
+    team_28_00: 10.28.0.12
+    team_28_01: 10.28.0.13
+
+  children:
+
+    nodes:
+      hosts:
+        en:
+          ansible_host: "{{ entry_ip }}"
+          ansible_port: "{{ entry_port }}"
+          ansible_ssh_private_key_file: "{{ entry_identity }}"
+          ansible_ssh_common_args: "-o StrictHostKeyChecking=no"
+
+        nn:
+          ansible_host: "{{ team_28_nn }}"
+
+        zero:
+          ansible_host: "{{ team_28_00 }}"
+
+        one:
+          ansible_host: "{{ team_28_01 }}"
+
+    hadoop:
+      children:
+
+        namenodes:
+          hosts:
+            primary:
+              ansible_host: "{{ team_28_nn }}"
+            secondary:
+              ansible_host: "{{ team_28_nn }}"
+
+        datanodes:
+          hosts:
+            dn0:
+              ansible_host: "{{ team_28_00 }}"
+            dn1:
+              ansible_host: "{{ team_28_01 }}"
+            dn2:
+              ansible_host: "{{ team_28_nn }}"
+
+    hive:
+      hosts:
+        pg:
+          ansible_host: "{{ team_28_01 }}"
+
+        hs2:
+          ansible_host: "{{ team_28_en }}"
+
+
+    
+   

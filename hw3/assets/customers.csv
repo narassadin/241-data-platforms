@@ -1,0 +1,11 @@
+id,name,email,city,age,balance
+1,Ivan Petrov,ivan.petrov@example.com,Moscow,34,1250.50
+2,Anna Sidorova,anna.s@example.com,Saint Petersburg,28,310.00
+3,Oleg Smirnov,oleg.smirnov@example.com,Kazan,45,9800.75
+4,Maria Ivanova,maria.i@example.com,Novosibirsk,39,0.00
+5,Dmitry Kuznetsov,d.kuznetsov@example.com,Yekaterinburg,52,4521.30
+6,Elena Popova,elena.p@example.com,Samara,31,780.99
+7,Sergey Volkov,sergey.v@example.com,Moscow,23,150.25
+8,Olga Morozova,olga.m@example.com,Sochi,47,23000.00
+9,Nikolay Fedorov,n.fedorov@example.com,Omsk,36,615.40
+10,Tatiana Orlova,t.orlova@example.com,Kazan,29,2040.10

@@ -1,0 +1,117 @@
+---
+- name: Устанавливаем Hive Metastore + HiveServer2
+  hosts: hs2
+
+  vars_files:
+    - vars.yaml
+
+  vars:
+    hive_version: "4.1.0"
+    pg_jdbc_version: "42.7.15"
+    
+    namenode_uri: "hdfs://{{ hostvars['nn'].ansible_host  }}:{{ nn_rpc_port }}"
+    pg_host: "{{ hostvars['pg'].ansible_host }}"
+    hm_hs2_host: "{{ hostvars['en'].ansible_host }}"
+    
+    configs:
+      metastore-site.xml:
+        javax.jdo.option.ConnectionURL: "jdbc:postgresql://{{ pg_host }}:{{pg_port}}/{{ hive_db }}"
+        javax.jdo.option.ConnectionDriverName: "org.postgresql.Driver"
+        javax.jdo.option.ConnectionUserName: "{{ hive_db_user }}"
+        javax.jdo.option.ConnectionPassword: "{{ hive_db_password }}"
+        metastore.warehouse.dir: "{{ namenode_uri }}/user/hive/warehouse"
+        metastore.thrift.port: "{{ metastore_port }}"
+      hive-site.xml:
+        hive.metastore.uris: "thrift://127.0.0.1:{{ metastore_port }}"
+        fs.defaultFS: "{{ namenode_uri }}"
+        hive.metastore.warehouse.dir: "{{ namenode_uri }}/user/hive/warehouse"
+        hive.metastore.event.db.notification.api.auth: false
+        hive.server2.thrift.bind.host : "0.0.0.0"
+        hive.server2.thrift.port: "{{ hs2_port }}"
+        hive.server2.webui.port: "{{ hs2_web_port }}"
+        hive.server2.webui.host: "0.0.0.0"
+        hive.server2.enable.doAs: false
+  
+  environment:
+    JAVA_HOME: "{{ java_home }}"
+    HADOOP_HOME: "{{ hadoop_home }}"
+    HIVE_HOME: "{{ hive_home }}"
+
+  tasks:
+    - name: Пишем переменные в конфиги
+      ansible.builtin.copy:
+        dest: "{{ hive_home }}/conf/{{ item.key }}"
+        mode: "0644"
+        content: |
+          <?xml version="1.0" encoding="UTF-8"?>
+          <configuration>
+          {% for name, value in item.value.items() %}
+            <property>
+              <name>{{ name }}</name>
+              <value>{{ value }}</value>
+            </property>
+          {% endfor %}
+          </configuration>
+      loop: "{{ configs | dict2items }}"
+      loop_control:
+        label: "{{ item.key }}"
+
+    - name: Поднимаем HDFS warehouse
+      ansible.builtin.shell: |
+        {{ hadoop_home }}/bin/hdfs dfs -mkdir -p /user/hive/warehouse /tmp
+        {{ hadoop_home }}/bin/hdfs dfs -chmod g+w /user/hive/warehouse /tmp
+      changed_when: true
+
+    - name: Проверяем схему
+      ansible.builtin.command: "{{ hive_home }}/bin/schematool -dbType postgres -info"
+      register: schema_info
+      failed_when: false
+      changed_when: false
+
+    - name: Инициализируем схему если нет
+      ansible.builtin.command: "{{ hive_home }}/bin/schematool -dbType postgres -initSchema"
+      when: schema_info.rc != 0
+
+    - name: Проверяем запущен ли Metastore
+      ansible.builtin.wait_for:
+        host: "127.0.0.1"
+        port: "{{ metastore_port }}"
+        timeout: 2
+      register: metastore_up
+      ignore_errors: true
+
+    - name: Поднимаем Metastore
+      ansible.builtin.shell: >-
+        setsid nohup {{ hive_home }}/bin/hive --service metastore  > {{ hive_home }}/metastore.log  2>&1 < /dev/null &
+      async: 30
+      poll: 0
+      when: metastore_up.failed | default(false)
+      changed_when: true
+
+    - name: Ждем metastore
+      ansible.builtin.wait_for:
+        host: "127.0.0.1"
+        port: "{{ metastore_port }}"
+        timeout: 180
+
+    - name: Проверяем запущен ли HiveServer2 
+      ansible.builtin.wait_for:
+        host: "127.0.0.1"
+        port: "{{ hs2_port }}"
+        timeout: 2
+      register: hs2_up
+      ignore_errors: true
+
+    - name: Запускаем HiveServer2
+      ansible.builtin.shell: >-
+        setsid nohup {{ hive_home }}/bin/hive --service hiveserver2 > {{ hive_home }}/hs2.log 2>&1 < /dev/null &
+      async: 30
+      poll: 0
+      when: hs2_up.failed | default(false)
+      changed_when: true
+
+    - name: Ждем HiveServer2
+      ansible.builtin.wait_for:
+        host: "127.0.0.1"
+        port: "{{ hs2_port }}"
+        timeout: 180

@@ -1,0 +1,46 @@
+---
+- name: Устанавливаем Hive Metastore + HiveServer2
+  hosts: hs2
+
+  vars_files:
+    - vars.yaml
+
+  vars:
+    hive_version: "4.1.0"
+    pg_jdbc_version: "42.7.15"
+    
+    namenode_uri: "hdfs://{{ hostvars['nn'].ansible_host  }}:{{ nn_rpc_port }}"
+    pg_host: "{{ hostvars['pg'].ansible_host }}"
+    hm_hs2_host: "{{ hostvars['en'].ansible_host }}"
+  
+  environment:
+    JAVA_HOME: "{{ java_home }}"
+    HADOOP_HOME: "{{ hadoop_home }}"
+    HIVE_HOME: "{{ hive_home }}"
+
+  tasks:
+    - name: Выкачиваем дистрибутив Hive из архивов
+      ansible.builtin.get_url:
+        url: "https://archive.apache.org/dist/hive/hive-{{ hive_version }}/apache-hive-{{ hive_version }}-bin.tar.gz"
+        dest: "{{ downloads }}/apache-hive-{{ hive_version }}-bin.tar.gz"
+        mode: "0644"
+
+    - name: Путь для Hive
+      ansible.builtin.file:
+        path: "{{ hive_home }}"
+        state: directory
+        mode: "0755"
+
+    - name: Распаковываем архив
+      ansible.builtin.unarchive:
+        src: "{{ downloads }}/apache-hive-{{ hive_version }}-bin.tar.gz"
+        dest: "{{ hive_home }}"
+        remote_src: true
+        extra_opts: [--strip-components=1]
+        creates: "{{ hive_home }}/bin/hive"
+
+    - name: Выкачиваем JDBC драйвер для PostgreSQL
+      ansible.builtin.get_url:
+        url: "https://jdbc.postgresql.org/download/postgresql-{{ pg_jdbc_version }}.jar"
+        dest: "{{ hive_home }}/lib/postgresql-{{ pg_jdbc_version }}.jar"
+        mode: "0644"

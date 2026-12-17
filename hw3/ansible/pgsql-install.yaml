@@ -1,0 +1,83 @@
+---
+- name: Ставим PostgreSQL в кастом папку
+  hosts: pg
+
+  vars_files:
+    - vars.yaml
+
+  vars:
+    pgsql_data: "{{ pgsql_home }}/data"
+    pgsql_src: "{{ pgsql_home }}/src"
+    pgsql_version: "17.5.0"
+
+    arch: "{{ ansible_facts['architecture'] }}"
+    pg_target: "{{ arch }}-unknown-linux-gnu"
+    pg_archive: "postgresql-{{ pgsql_version }}-{{ pg_target }}.tar.gz"
+
+    pg_base_url: "https://github.com/theseus-rs/postgresql-binaries/releases/download/{{ pgsql_version }}"
+
+  tasks:
+
+    - name: Создаем пути
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        mode: "0755"
+      loop: ["{{ pgsql_home }}", "{{ pgsql_src }}"]
+
+    - name: Путь для данных с user-only разрешением
+      ansible.builtin.file:
+        path: "{{ pgsql_data }}"
+        state: directory
+        mode: "0700"
+
+    - name: Папка для скачивания
+      ansible.builtin.file:
+        path: "{{ downloads }}"
+        state: directory
+        mode: "0755"
+
+    - name: Выкачиваем архив
+      ansible.builtin.get_url:
+        url: "{{ pg_base_url }}/{{ pg_archive }}"
+        #checksum: "sha256:{{ pg_base_url }}/{{ pg_archive }}.sha256"
+        dest: "{{ downloads }}/{{ pg_archive }}"
+        mode: "0644"
+
+    - name: Распаковываем в pgsql_home с проверкой бинарника
+      ansible.builtin.unarchive:
+        src: "{{ downloads }}/{{ pg_archive }}"
+        dest: "{{ pgsql_home }}"
+        remote_src: true
+        extra_opts: [--strip-components=1]
+        creates: "{{ pgsql_home }}/.unpacked"
+
+    - name: Скачиваем дополнительные пакеты для PostgreSQL в обход sudo apt install
+      ansible.builtin.shell:
+        cmd: |
+          mkdir -p {{ student_home }}/apt/lists/partial {{ student_home }}/apt/cache/archives/partial
+          OPTIONS="-o Dir::State::Lists={{ student_home }}/apt/lists -o Dir::Cache={{ student_home }}/apt/cache -o Debug::NoLocking=1"
+          apt-get $OPTIONS update
+          cd {{ downloads }}
+          apt-get $OPTIONS download libxml2 libicu74
+
+        chdir: "{{ pgsql_src }}"
+        creates: "{{ pgsql_src }}/postgresql-16_*.deb"
+
+    - name: Разворачиваем пакеты локально
+      ansible.builtin.shell:
+        cmd: for f in {{ pgsql_src }}/*.deb; do dpkg -x "$f" {{ pgsql_home }}; done
+
+    - name: Проверим установку, получив версию postres
+      ansible.builtin.shell:
+        cmd: "{{ pgsql_home }}/bin/postgres -V"
+      environment:
+        PATH: "{{ pgsql_home }}/bin:{{ ansible_facts['env']['PATH'] }}"
+        PGPORT: "{{ pg_port }}"
+        LD_LIBRARY_PATH: "{{ pgsql_home }}/usr/lib/{{ arch }}-linux-gnu"          
+      register: pgsql_version
+      changed_when: false
+
+    - name: Выведем версию
+      ansible.builtin.debug:
+        msg: "{{ pgsql_version.stderr_lines }}"

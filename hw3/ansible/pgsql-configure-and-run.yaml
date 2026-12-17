@@ -1,0 +1,111 @@
+---
+- name: Настраиваем PostgreSQL под Hive Metastore
+  hosts: pg
+
+  vars_files:
+    - vars.yaml
+
+  vars:
+    pgsql_data: "{{ pgsql_home }}/data"
+    arch: "{{ ansible_facts['architecture'] }}"
+    pg_host: "{{ hostvars['pg'].ansible_host }}"
+
+  tasks:
+    - name: Инициализируем хранилище
+      ansible.builtin.command: >-
+        {{ pgsql_home }}/bin/initdb -D {{ pgsql_data }}
+        -U postgres --auth-local=trust --auth-host=scram-sha-256 -E UTF8
+      environment:
+        PATH: "{{ pgsql_home }}/bin:{{ ansible_facts['env']['PATH'] }}"
+        PGPORT: "{{ pg_port }}" 
+        LD_LIBRARY_PATH: "{{ pgsql_home }}/usr/lib/{{ arch }}-linux-gnu"
+      args:
+        creates: "{{ pgsql_data }}/PG_VERSION"
+
+    - name: Конфигурируем кастом bind-адрес (проблема с /etc/hosts)
+      ansible.builtin.lineinfile:
+        path: "{{ pgsql_data }}/postgresql.conf"
+        regexp: '^#?listen_addresses'
+        line: "listen_addresses = '0.0.0.0'"
+      notify: Перезапуск
+
+    - name: Конфигурируем кастом порт
+      ansible.builtin.lineinfile:
+        path: "{{ pgsql_data }}/postgresql.conf"
+        regexp: '^#?port\s*='
+        line: "port = {{ pg_port }}"
+      notify: Перезапуск
+
+    - name: Конфигурируем unix_socket_directories
+      ansible.builtin.lineinfile:
+        path: "{{ pgsql_data }}/postgresql.conf"
+        regexp: '^\s*#?\s*unix_socket_directories\s*='
+        line: "unix_socket_directories = '{{ tmp }}'"
+      notify: Перезапуск
+
+    - name: Конфигурируем доступ
+      ansible.builtin.lineinfile:
+        path: "{{ pgsql_data }}/pg_hba.conf"
+        line: "host {{ hive_db }} {{ hive_db_user }} {{ cluster_net }} password"
+      notify: Перезапуск
+
+    - name: Проверяем запущенны ли?
+      ansible.builtin.command: "{{ pgsql_home }}/bin/pg_ctl -D {{ pgsql_data }} status"
+      environment:
+       PATH: "{{ pgsql_home }}/bin:{{ ansible_facts['env']['PATH'] }}"
+       PGPORT: "{{ pg_port }}"
+       LD_LIBRARY_PATH: "{{ pgsql_home }}/usr/lib/{{ arch }}-linux-gnu"
+      register: pg_status
+      failed_when: false
+      changed_when: false
+
+    - name: Стартуем если нет
+      ansible.builtin.shell: >-
+        setsid {{ pgsql_home }}/bin/pg_ctl -D {{ pgsql_data }}
+        -l {{ pgsql_data }}/server.log -w start
+        > /dev/null 2>&1 < /dev/null
+      environment:
+        PATH: "{{ pgsql_home }}/bin:{{ ansible_facts['env']['PATH'] }}"
+        PGPORT: "{{ pg_port }}"
+        LD_LIBRARY_PATH: "{{ pgsql_home }}/usr/lib/{{ arch }}-linux-gnu"
+      when: pg_status.rc != 0
+      changed_when: true
+
+    - name: Ждем перезапуск если был
+      ansible.builtin.meta: flush_handlers
+
+    - name: Подождем перед тем как создавать базу
+      ansible.builtin.wait_for:
+        host: "{{ pg_host }}"
+        port: "{{ pg_port }}"
+        timeout: 60
+
+    - name: Созаем роль и базу если их еще нет, прописываем права
+      ansible.builtin.shell: |
+        set -e
+        psql -h {{ tmp }} -U postgres -d postgres -tAc "SELECT 1 FROM pg_roles WHERE rolname='{{ hive_db_user }}'" | grep -q 1 \
+          || psql -h {{ tmp }} -U postgres -d postgres -c "CREATE ROLE {{ hive_db_user }} LOGIN PASSWORD '{{ hive_db_password }}'"
+        psql -h {{ tmp }} -U postgres -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname='{{ hive_db }}'" | grep -q 1 \
+        || createdb -h {{ tmp }} -U postgres -O {{ hive_db_user }} {{ hive_db }}
+        psql -h {{ tmp }} -U postgres -d postgres -c "GRANT ALL PRIVILEGES ON DATABASE {{ hive_db }} TO {{ hive_db_user }}"
+        psql -h {{ tmp }} -U postgres -d postgres -c "ALTER DATABASE {{ hive_db }} OWNER TO {{ hive_db_user }}"
+      environment:
+        PATH: "{{ pgsql_home }}/bin:{{ ansible_facts['env']['PATH'] }}"
+        PGPORT: "{{ pg_port }}"
+        LD_LIBRARY_PATH: "{{ pgsql_home }}/usr/lib/{{ arch }}-linux-gnu"
+      args:
+        executable: /bin/bash
+      changed_when: true
+
+  handlers:
+    - name: Перезапуск
+      ansible.builtin.shell: >-
+        setsid {{ pgsql_home }}/bin/pg_ctl -D {{ pgsql_data }}
+        -l {{ pgsql_data }}/server.log -w restart
+        > /dev/null 2>&1 < /dev/null
+      environment:
+        PATH: "{{ pgsql_home }}/bin:{{ ansible_facts['env']['PATH'] }}"
+        PGPORT: "{{ pg_port }}"
+        LD_LIBRARY_PATH: "{{ pgsql_home }}/usr/lib/{{ arch }}-linux-gnu"
+      when: pg_status.rc == 0
+      changed_when: true

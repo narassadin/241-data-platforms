@@ -1,0 +1,13 @@
+order_id,customer_id,product,quantity,price,status
+1001,1,Laptop,1,899.99,delivered
+1002,2,Headphones,2,59.90,delivered
+1003,3,Monitor,1,249.50,shipped
+1004,1,Mouse,3,19.99,delivered
+1005,5,Keyboard,1,89.00,processing
+1006,4,USB Cable,5,4.99,delivered
+1007,7,Smartphone,1,699.00,shipped
+1008,8,Tablet,2,329.75,delivered
+1009,6,Webcam,1,45.20,cancelled
+1010,10,Desk Lamp,2,27.45,processing
+1011,3,SSD 1TB,1,112.00,delivered
+1012,9,Router,1,64.30,shipped

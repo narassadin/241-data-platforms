@@ -1,0 +1,38 @@
+---
+- name: Копируем скрипт для загрузки файлов и пример
+  hosts: en
+  gather_facts: false
+
+  vars:
+    dest_dir: /home/team28c/narassadin/scripts/
+  tasks:
+    - name: Cоздаем папку
+      ansible.builtin.file:
+        path: "{{ dest_dir }}"
+        state: directory
+        mode: "0755"
+
+    - name: Скрипт 1
+      ansible.builtin.copy:
+        src: ../scripts/csv2table.sh
+        dest: "{{ dest_dir }}/csv2table.sh"
+        mode: "0755"
+
+    - name: Скрипт 2
+      ansible.builtin.copy:
+        src: ../scripts/csv2partition.sh
+        dest: "{{ dest_dir }}/csv2partition.sh"
+        mode: "0755"
+
+    - name: Тестовая CSV
+      ansible.builtin.copy:
+        src: ../assets/customers.csv
+        dest: "{{ dest_dir }}/customers.csv"
+        mode: "0644"
+    
+    - name: Тестовая CSV 2
+      ansible.builtin.copy:
+        src: ../assets/orders.csv
+        dest: "{{ dest_dir }}/orders.csv"
+        mode: "0644"
+        
