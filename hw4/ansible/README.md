@@ -13,7 +13,7 @@ ansible-playbook scripts-deploy.yaml
 ```
 Для загрузки требуемых скрипту данных c HuggingFace в HDFS используйте
 ```sh
-ansible-playbook scripts-deploy.yaml
+ansible-playbook store-nytaxi.yaml
 ```
 
 После этого на хосте `team-28-en` можно запустить  скрипт который проведет обработку и загрузку в HIVE
