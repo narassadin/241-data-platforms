@@ -1,0 +1,41 @@
+- name: Загружает данные NY Taxi в HDFS
+  hosts: spark
+
+  vars_files:
+    - vars.yaml
+ 
+  vars:
+    hadoop_conf_dir: "{{ hadoop_home }}/etc/hadoop"
+    fetch_dir: "{{ downloads }}/taxi"
+    hdfs_dir: /data/nyc_taxi/raw
+    base_url: https://huggingface.co/datasets/Lucky239/taxi-data/resolve/main
+    months: ["01", "02", "03", "04"]
+    hdfs: "{{ hadoop_home }}/bin/hdfs"
+  environment:
+    JAVA_HOME: "{{ java_home }}"
+    HADOOP_HOME: "{{ hadoop_home }}"
+    HADOOP_CONF_DIR: "{{ hadoop_conf_dir }}"
+
+  tasks:
+    - name: Создаем папку для файлов
+      ansible.builtin.file:
+        path: "{{ fetch_dir }}"
+        state: directory
+        mode: "0755"
+
+    - name: Выкачиваем
+      ansible.builtin.get_url:
+        url: "{{ base_url }}/yellow_tripdata_2024-{{ item }}.parquet"
+        dest: "{{ fetch_dir }}/yellow_tripdata_2024-{{ item }}.parquet"
+        mode: "0644"
+        timeout: 120
+      loop: "{{ months }}"
+
+    - name: Создаем папку в HDFS
+      ansible.builtin.command: "{{ hdfs }} dfs -mkdir -p {{ hdfs_dir }}"
+      changed_when: false
+
+    - name: Загружаем файлы в HDFS
+      ansible.builtin.command: "{{ hdfs }} dfs -put -f {{ fetch_dir }}/yellow_tripdata_2024-{{ item }}.parquet {{ hdfs_dir }}/"
+      loop: "{{ months }}"
+      changed_when: true

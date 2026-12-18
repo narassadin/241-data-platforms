@@ -1,0 +1,110 @@
+---
+- name: Ставим Spark на YARN
+  hosts: spark
+
+  vars_files:
+    - vars.yaml
+ 
+  vars:
+    spark_version: "4.3.0"
+    spark_archive: "spark-{{ spark_version }}-bin-hadoop3.tgz"
+    spark_url: "https://dlcdn.apache.org/spark/spark-{{ spark_version }}/{{ spark_archive }}"
+
+    hadoop_conf_dir: "{{ hadoop_home }}/etc/hadoop"
+
+    # User loopback because of problem with /etc/hosts
+    metastore_uri: "thrift://127.0.0.1:{{ metastore_port }}" 
+
+  tasks:
+
+    - name: Папка для скачивания
+      ansible.builtin.file:
+        path: "{{ downloads }}"
+        state: directory
+        mode: "0755"
+
+    - name: Выкачиваем архив Spark без Hadoop клиента
+      ansible.builtin.get_url:
+        url: "{{ spark_url }}"
+        dest: "{{ downloads }}/{{ spark_archive }}"
+        mode: "0644"
+    
+    - name: Папка для spark_home
+      ansible.builtin.file:
+        path: "{{ spark_home }}"
+        state: directory
+        mode: "0755"
+
+    - name: Распаковываем в spark_home
+      ansible.builtin.unarchive:
+        src: "{{ downloads }}/{{ spark_archive }}"
+        dest: "{{ spark_home }}"
+        remote_src: true
+        extra_opts: [--strip-components=1]
+        creates: "{{ spark_home }}/.unpacked"
+
+    # - name: Symlink /opt/spark
+    #   ansible.builtin.file:
+    #     src: "/opt/{{ spark_pkg }}"
+    #     dest: "{{ spark_home }}"
+    #     state: link
+
+    - name: Окружение spark-env.sh
+      ansible.builtin.copy:
+        dest: "{{ spark_home }}/conf/spark-env.sh"
+        mode: "0755"
+        content: |
+          export JAVA_HOME={{ java_home }}
+          export HADOOP_CONF_DIR={{ hadoop_conf_dir }}
+          export YARN_CONF_DIR={{ hadoop_conf_dir }}
+          export SPARK_DIST_CLASSPATH=$({{ hadoop_home }}/bin/hadoop classpath)
+          export PYSPARK_PYTHON=python3
+
+    - name: Настройка spark-defaults.conf
+      ansible.builtin.copy:
+        dest: "{{ spark_home }}/conf/spark-defaults.conf"
+        mode: "0644"
+        content: |
+          spark.master                     yarn
+          spark.submit.deployMode          client
+          spark.driver.memory              1g
+          spark.executor.instances         2
+          spark.executor.cores             1
+          spark.executor.memory            1g
+          spark.sql.warehouse.dir          /user/hive/warehouse
+          spark.sql.shuffle.partitions     8
+          spark.yarn.jars                  hdfs:///apps/spark/jars/*.jar
+          spark.hadoop.hive.metastore.uris {{ metastore_uri }}
+          spark.sql.hive.metastore.version     4.1.0
+          spark.sql.hive.metastore.jars        path
+          spark.sql.hive.metastore.jars.path   hdfs:///apps/hive/lib/*.jar
+          spark.ui.showConsoleProgress     true
+
+    - name: Поместим jars от Spark и Hive 4.1.0 в hdfs 
+      ansible.builtin.shell: |
+        {{ hadoop_home }}/bin/hdfs dfs -mkdir -p /apps/spark/jars
+        {{ hadoop_home }}/bin/hdfs dfs -put -f {{ spark_home }}/jars/*.jar /apps/spark/jars/
+        {{ hadoop_home }}/bin/hdfs dfs -mkdir -p /apps/hive/lib
+        {{ hadoop_home }}/bin/hdfs dfs -put -f {{ hive_home }}/lib/*.jar /apps/hive/lib/
+      environment:
+        JAVA_HOME: "{{ java_home }}"
+      changed_when: true
+
+    - name: Пропишем пути в файл для переменных окружения
+      ansible.builtin.blockinfile:
+        path: "{{ student_home }}/vars.env"
+        create: true
+        mode: "644"
+        marker: "# {mark} ANSIBLE SPARK"
+        block: |
+          SPARK_HOME={{ spark_home }}
+          HADOOP_CONF_DIR={{ hadoop_conf_dir }}
+          PATH=$PATH:$SPARK_HOME/bin:$SPARK_HOME/sbin
+
+    - name: Проверим работоспосбность Spark поверх YARN запросом к Metastore
+      ansible.builtin.command: >
+        {{ spark_home }}/bin/spark-sql -e 'show databases;'
+      environment:
+        HADOOP_CONF_DIR: "{{ hadoop_conf_dir }}"
+        JAVA_HOME: "{{ java_home }}"
+      changed_when: false

@@ -1,0 +1,19 @@
+---
+- name: Копируем скрипт для загрузки файлов и пример
+  hosts: spark
+  gather_facts: false
+
+  vars:
+    dest_dir: /home/team28c/narassadin/scripts/
+  tasks:
+    - name: Cоздаем папку
+      ansible.builtin.file:
+        path: "{{ dest_dir }}"
+        state: directory
+        mode: "0755"
+
+    - name: Загружаем скрипт 
+      ansible.builtin.copy:
+        src: ../scripts/etl_nytaxi.py
+        dest: "{{ dest_dir }}/etl_nytaxi.py"
+        mode: "0755"
