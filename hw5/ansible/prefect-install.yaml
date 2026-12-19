@@ -1,0 +1,88 @@
+- name: Устанавливаем prefect и нужные пакеты в venv
+  
+  hosts: spark
+  gather_facts: true
+
+  vars_files:
+    - vars.yaml
+
+  vars:
+    base: "{{ ansible_env.HOME }}/narassadin"
+    venv: "{{ base }}/apps/prefect"
+    flows_dir: "{{ prefect_home }}/flows"
+    logs_dir: "{{ prefect_home }}/logs"
+    src_dir: "{{ prefect_home }}/src"
+    hadoop_conf: "{{ hadoop_home }}/etc/hadoop"
+    
+    python_bin: "python3"
+    py: "{{ prefect_home }}/bin/python"
+    pf: "{{ prefect_home }}/bin/prefect"
+    pf_env:
+      PREFECT_API_URL: "{{ api_url }}"
+      PREFECT_HOME: "{{ perfect_home }}"
+      HADOOP_CONF_DIR: "{{ hadoop_conf }}"
+      YARN_CONF_DIR: "{{ hadoop_conf }}"
+      PYSPARK_PYTHON: "{{ prefect_home }}/bin/python"
+      PYTHONPATH: "{{ spark_home }}/python:{{ spark_home }}/python/lib/py4j-0.10.9.9-src.zip"
+
+    pool: "process-pool"
+    api_url: "http://127.0.0.1:4200/api"
+
+  tasks:
+
+    - name: Папки для установки, логов итд
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        mode: "0755"
+      loop: ["{{ prefect_home }}", "{{ flows_dir }}", "{{ logs_dir }}", "{{ src_dir }}"]
+
+   
+    - name: Скачиваем pip и venv в обход sudo apt install
+      ansible.builtin.shell:
+        cmd: |
+          mkdir -p {{ student_home }}/apt/lists/partial {{ student_home }}/apt/cache/archives/partial
+          OPTIONS="-o Dir::State::Lists={{ student_home }}/apt/lists -o Dir::Cache={{ student_home }}/apt/cache -o Debug::NoLocking=1"
+          apt-get $OPTIONS update
+          apt-get $OPTIONS download python3-pip python3-venv
+
+        chdir: "{{ src_dir }}"
+
+    - name: Разворачиваем пакеты локально
+      ansible.builtin.shell:
+        cmd: for f in {{ src_dir }}/*.deb; do dpkg -x "$f" {{ prefect_home }}; done   
+    
+    - name: Фиксим директории pip
+      ansible.builtin.shell:
+        cmd: |
+          [[ -e {{ prefect_home }}/share ]] || mkdir {{ prefect_home }}/share
+          mv {{ prefect_home }}/usr/share/* {{ prefect_home }}/share
+          mv {{ prefect_home }}/usr/bin/* {{ prefect_home }}/bin
+          mv {{ prefect_home }}/usr/lib/* {{ prefect_home }}/lib
+      ignore_errors: true
+
+    - name: Создаем venv
+      ansible.builtin.shell:
+        cmd: "{{ python_bin }} -m venv --without-pip {{ prefect_home }}"
+      args:
+        creates: "{{ prefect_home }}/bin/python"
+      environment:
+        PREFIX: "{{ prefect_home }}"
+        PYTHONPATH: "{{ prefect_home }}/lib/python3/dist-packages"
+
+    - name: Ставим prefect и нужные пакеты
+      ansible.builtin.shell:
+        cmd: |
+          {{ prefect_home }}/bin/python3 -m pip install \
+            prefect \
+            "pandas>=2.2.0" \
+            numpy \
+            pyarrow \
+            py4j==0.10.9.9 \
+            grpcio \
+            grpcio-status \
+            protobuf \
+            googleapis-common-protos \
+            zstandard
+      environment:
+        PYTHONPATH: "{{ prefect_home }}/lib/python3/dist-packages"

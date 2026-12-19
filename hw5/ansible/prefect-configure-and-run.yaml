@@ -1,0 +1,87 @@
+- name: Запускаем prefect и worker для скрипта
+  
+  hosts: spark
+  gather_facts: true
+
+  vars_files:
+    - vars.yaml
+
+  vars:
+    base: "{{ ansible_env.HOME }}/narassadin"
+    venv: "{{ base }}/apps/prefect"
+    flows_dir: "{{ prefect_home }}/flows"
+    logs_dir: "{{ prefect_home }}/logs"
+    src_dir: "{{ prefect_home }}/src"
+    hadoop_conf: "{{ hadoop_home }}/etc/hadoop"
+
+    prefect_port: 4500
+    api_url: "http://127.0.0.1:{{ prefect_port }}/api"
+    pool: "process-pool"
+    
+    python_bin: "python3"
+    py: "{{ prefect_home }}/bin/python"
+    pf: "{{ prefect_home }}/bin/prefect"
+    pf_env:
+      PREFECT_API_URL: "{{ api_url }}"
+      PREFECT_HOME: "{{ prefect_home }}"
+      HADOOP_CONF_DIR: "{{ hadoop_conf }}"
+      YARN_CONF_DIR: "{{ hadoop_conf }}"
+      PYSPARK_PYTHON: "{{ prefect_home }}/bin/python"
+      PYTHONPATH: "{{ prefect_home }}/lib/python3/dist-packages:{{ spark_home }}/python:{{ spark_home }}/python/lib/py4j-0.10.9.9-src.zip"
+
+    
+    
+    #source {{ perfect_home }}/bin/activate
+
+  tasks:
+
+    - name: Проверяем запущен ли
+      ansible.builtin.uri:
+        url: "{{ api_url }}"
+      register: health
+      failed_when: false
+
+    - name: Запускаем Prefect server
+      ansible.builtin.shell: >
+        nohup {{ pf }} server start --host 0.0.0.0 --port {{ prefect_port }}
+        > {{ logs_dir }}/prefect-server.log 2>&1 &
+      environment: "{{ pf_env }}"
+      when: health.status | default(-1) != 200
+
+    - name: Ждем когда поднимится
+      ansible.builtin.wait_for:
+        host: 127.0.0.1
+        port: "{{ prefect_port }}"
+        timeout: 120
+    
+    - name: Поднимаем пул
+      ansible.builtin.command: "{{ pf }} work-pool create {{ pool }} --type process"
+      environment: "{{ pf_env }}"
+      register: wp
+      failed_when: wp.rc != 0 and 'already exists' not in (wp.stderr + wp.stdout)
+      changed_when: wp.rc == 0
+
+    - name: Загружаем наш flow скрипт
+      ansible.builtin.copy:
+        src: ../scripts/etl_nytaxi_flow.py
+        dest: "{{ flows_dir }}/etl_nytaxi_flow.py"
+        mode: "0644"
+
+    - name: Деплоим flow
+      ansible.builtin.shell: |
+        cd {{ flows_dir }}
+        {{ pf }} --no-prompt deploy etl_nytaxi_flow.py:nytaxi_etl --name nytaxi-etl --pool {{ pool }}
+      environment: "{{ pf_env }}"
+
+    - name: Есть ли worker?
+      ansible.builtin.command: pgrep -u {{ ansible_user_id }} -f "prefect worker start"
+      environment: "{{ pf_env }}"
+      register: worker
+      failed_when: false
+      changed_when: false
+
+    - name: Запускаем worker
+      ansible.builtin.shell: |
+        nohup {{ pf }} worker start --pool {{ pool }} > {{ logs_dir }}/prefect-worker.log 2>&1 &
+      environment: "{{ pf_env }}"
+      when: worker.rc != 0
